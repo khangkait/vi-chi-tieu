@@ -1,0 +1,8 @@
+# Không bao giờ đưa dữ liệu thật lên repo
+vi-chi-tieu-sao-luu-*.json
+data.json
+sao-ke/
+*.xlsx
+*.xls
+*.csv
+.DS_Store
