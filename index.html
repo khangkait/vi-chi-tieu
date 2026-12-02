@@ -392,7 +392,14 @@ input::-webkit-date-and-time-value { text-align: left; }
 .drop .sub button:hover { text-decoration: underline; }
 .drop .sub button.danger { color: var(--bad); }
 .drop .privacy { font-size: 12.5px; color: var(--muted); }
-@media (min-width: 761px) { #drop > .sub, #drop > .privacy { grid-column: 1 / -1; justify-content: flex-start; } }
+.drop .syncline { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; font-size: 13px; color: var(--muted); }
+.drop .syncline[hidden] { display: none; }
+.drop .syncline.warn { color: var(--bad); }
+.drop .syncline button { background: none; border: 0; padding: 2px 0; color: var(--accent); font-weight: 600; font-size: 13px; }
+.drive-steps { margin: 0 0 10px; padding-left: 20px; font-size: 14px; }
+.drive-steps li { margin: 4px 0; }
+.ocr-text { max-height: 140px; overflow: auto; white-space: pre-wrap; font-size: 12px; background: var(--accent-soft); border-radius: 8px; padding: 8px; margin: 6px 0 0; }
+@media (min-width: 761px) { #drop > .sub, #drop > .privacy, #drop > .syncline { grid-column: 1 / -1; justify-content: flex-start; } }
 .impsum { font-size: 14px; margin: 0 0 8px; }
 .impsum b { font-family: var(--font-display); }
 .impprev { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
@@ -427,10 +434,12 @@ input::-webkit-date-and-time-value { text-align: left; }
   <div id="viewMain" class="col">
   <section class="drop" id="drop">
     <strong>Nhập thu chi</strong>
-    <p id="dropHint">Nhập tay từng khoản, hoặc nhập file sao kê ngân hàng (CSV, Excel). Có thể kéo thả file vào ô này.</p>
+    <p id="dropHint">Nhập tay từng khoản, đọc ảnh chụp biên lai, chuyển khoản, hoặc nhập file sao kê ngân hàng (CSV, Excel). Có thể kéo thả file vào ô này.</p>
     <div class="actions">
       <button class="btn primary" id="manualBtn" type="button">Nhập tay</button>
+      <button class="btn" id="ocrBtn" type="button">Đọc ảnh</button>
       <button class="btn" id="pickBtn" type="button">Nhập sao kê</button>
+      <button class="btn" id="driveBtn" type="button" hidden>Google Drive</button>
       <button class="btn" id="backupBtn" type="button">Sao lưu</button>
       <button class="btn" id="restoreBtn" type="button">Khôi phục</button>
     </div>
@@ -439,8 +448,10 @@ input::-webkit-date-and-time-value { text-align: left; }
       <button type="button" id="installBtn" hidden>Cài lên máy</button>
       <button type="button" class="danger" id="wipeBtn">Xoá toàn bộ dữ liệu</button>
     </div>
-    <div class="privacy">Dữ liệu chỉ nằm trong trình duyệt của máy này, không gửi đi đâu. Nên bấm Sao lưu thường xuyên.</div>
-    <input id="fileInput" type="file" accept=".csv,.txt,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <div class="privacy" id="privacyLine">Dữ liệu chỉ nằm trong trình duyệt của máy này, không gửi đi đâu. Nên bấm Sao lưu thường xuyên.</div>
+    <div class="syncline" id="syncLine" hidden><span id="syncText"></span><button type="button" id="syncAct" hidden></button></div>
+    <input id="imgInput" type="file" accept="image/*" hidden>
+    <input id="fileInput" type="file" accept="image/*,.csv,.txt,.xls,.xlsx,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
     <input id="restoreInput" type="file" accept=".json,application/json" hidden>
     <div class="status" id="status" role="status" aria-live="polite"></div>
   </section>
@@ -543,6 +554,7 @@ input::-webkit-date-and-time-value { text-align: left; }
     <label>Nhóm<select id="fCat"></select></label>
     <label><span id="fSourceLbl">Nguồn tiền</span><select id="fSourceSel"></select><input id="fSource" maxlength="40" autocomplete="off" placeholder="Gõ tên nguồn" hidden></label>
     <label>Ghi chú<input id="fNote" maxlength="160" autocomplete="off"></label>
+    <details class="full" id="ocrBox" hidden><summary class="hint">Chữ đọc được từ ảnh (để đối chiếu)</summary><pre class="ocr-text" id="ocrText"></pre></details>
     <datalist id="sources"><option value="Vietcombank"><option value="ACB"><option value="MoMo"><option value="Tiền mặt"></datalist>
   </form>
   <div class="dlgactions">
@@ -580,6 +592,32 @@ input::-webkit-date-and-time-value { text-align: left; }
     <div>
       <button class="btn" id="rstCancel" type="button">Huỷ</button>
       <button class="btn primary" id="rstMerge" type="button">Gộp</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="driveDlg">
+  <h2 tabindex="-1" autofocus>Lưu vào Google Drive của bạn</h2>
+  <div id="driveOff">
+    <ul class="drive-steps">
+      <li>Đăng nhập Google để ví tự lưu và đồng bộ giữa điện thoại, máy tính của bạn.</li>
+      <li>Dữ liệu nằm trong <b>Google Drive của chính bạn</b>, ở một thư mục ẩn chỉ ứng dụng này dùng. Ứng dụng không xem được các file khác trong Drive.</li>
+      <li>Không có máy chủ trung gian. Tác giả không nhận, không xem được dữ liệu của bạn.</li>
+      <li>Không bắt buộc. Không đăng nhập thì ví vẫn lưu trên máy này như bình thường.</li>
+    </ul>
+  </div>
+  <div id="driveOn" hidden>
+    <p class="impsum" id="driveWho"></p>
+    <p class="hint" id="driveLast"></p>
+    <p class="hint">Mỗi lần sửa, ví tự lưu lên Drive. Mở trên máy khác, đăng nhập cùng tài khoản Google là có dữ liệu. Phiên đăng nhập của Google kéo dài khoảng 1 giờ, hết thì bấm Đồng bộ để đăng nhập lại.</p>
+    <p class="hint">Ngắt kết nối: dữ liệu vẫn còn trên máy này và trong Drive. Xoá bản trên Drive: chỉ xoá file trong Drive, dữ liệu trên máy này giữ nguyên.</p>
+  </div>
+  <div class="dlgactions">
+    <span><button class="btn danger" id="driveDel" type="button" hidden>Xoá bản trên Drive</button></span>
+    <div>
+      <button class="btn" id="driveClose" type="button">Đóng</button>
+      <button class="btn" id="driveOut" type="button" hidden>Ngắt kết nối</button>
+      <button class="btn primary" id="driveGo" type="button">Đăng nhập Google</button>
     </div>
   </div>
 </dialog>
@@ -674,6 +712,7 @@ input::-webkit-date-and-time-value { text-align: left; }
   </div>
 </dialog>
 
+<script src="config.js"></script>
 <script>
 (function () {
   "use strict";
@@ -1847,10 +1886,11 @@ input::-webkit-date-and-time-value { text-align: left; }
       dr.append(el("span", null, "Bạn đang xem dữ liệu mẫu (số liệu bịa ra để thử). Muốn dùng thật thì xoá dữ liệu mẫu đi."));
       var db = el("button", "btn small", "Xoá dữ liệu mẫu");
       db.type = "button";
-      db.addEventListener("click", function () { state.col.replaceAll({}).then(function () { state.demo = false; setMeta("demo", ""); setStatus("Đã xoá dữ liệu mẫu. Ví trống, sẵn sàng dùng."); }, showWriteError); });
+      db.addEventListener("click", function () { state.col.replaceAll({}, true).then(function () { state.demo = false; setMeta("demo", ""); setStatus("Đã xoá dữ liệu mẫu. Ví trống, sẵn sàng dùng."); }, showWriteError); });
       dr.append(db); dn.append(dr); box.append(dn);
     }
-    if (nDocs >= 10 && !state.demo) {
+    var synced = driveOn() && Date.now() - (Date.parse(getMeta("lastSync")) || 0) < 14 * 86400000;
+    if (nDocs >= 10 && !state.demo && !synced) {
       var lb = getMeta("lastBackup"), age = lb ? Math.floor((Date.now() - Date.parse(lb)) / 86400000) : null;
       if (age == null || age >= 14) {
         var n = el("div", "notice"), r = el("div", "row");
@@ -1920,7 +1960,8 @@ input::-webkit-date-and-time-value { text-align: left; }
     var name = (f.name || "").toLowerCase();
     if (/\.json$/.test(name) || f.type === "application/json") return readBackupFile(f);
     if (/\.(csv|txt|xlsx|xls)$/.test(name) || /csv|excel|spreadsheet/.test(f.type)) return importStatement(f);
-    setStatus("Chỉ nhận file sao kê CSV, Excel (.xlsx, .xls) hoặc file sao lưu .json.", true);
+    if (/^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|bmp|gif)$/.test(name)) return readImage(f);
+    setStatus("Chỉ nhận ảnh, file sao kê CSV, Excel (.xlsx, .xls) hoặc file sao lưu .json.", true);
   }
 
   /* SheetJS reads Excel files. Served next to this page on GitHub Pages (works offline once installed); the CDN is the fallback for the downloaded single file. */
@@ -2226,8 +2267,340 @@ input::-webkit-date-and-time-value { text-align: left; }
       return;
     }
     clearTimeout(wipeTimer); wipeTimer = null; b.textContent = "Xoá toàn bộ dữ liệu";
-    try { await state.col.replaceAll({}); state.demo = false; setMeta("demo", ""); setStatus("Đã xoá toàn bộ dữ liệu trên máy này."); }
+    try { var wasDemo = state.demo; await state.col.replaceAll({}, wasDemo); state.demo = false; setMeta("demo", ""); setStatus(driveOn() && !wasDemo ? "Đã xoá toàn bộ dữ liệu, trên máy này và trong Google Drive của bạn." : "Đã xoá toàn bộ dữ liệu trên máy này."); }
     catch (e) { showWriteError(e); }
+  }
+
+  /* ---------- Google Drive sync (optional, the user's own Drive) ----------
+     Signs in with Google Identity Services right in the browser and keeps one file,
+     vi-chi-tieu.json, in the Drive "appDataFolder": a hidden folder only this app can see.
+     No server in between. Needs a Google OAuth Client ID in config.js; without it the button stays hidden. */
+  var CFG = window.VCT_CONFIG || {};
+  var DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
+  var DRIVE_FILE = "vi-chi-tieu.json";
+  var drive = { busy: false, again: false, timer: null, client: null, err: "", authWait: null };
+  function driveReady() { return !!CFG.googleClientId && /^https:$/.test(location.protocol) || (!!CFG.googleClientId && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)); }
+  function driveOn() { return driveReady() && getMeta("drive") === "1"; }
+  function driveToken() {
+    try { var t = JSON.parse(localStorage.getItem("vct:gtoken") || "null"); if (t && t.token && t.exp > Date.now() + 60000) return t.token; } catch (e) {}
+    return "";
+  }
+  function loadGis() {
+    if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+    if (drive.gis) return drive.gis;
+    drive.gis = new Promise(function (res, rej) {
+      var sc = document.createElement("script");
+      sc.src = "https://accounts.google.com/gsi/client"; sc.async = true;
+      sc.onload = function () { res(); };
+      sc.onerror = function () { sc.remove(); drive.gis = null; rej(new Error("gis")); };
+      document.head.append(sc);
+    });
+    return drive.gis;
+  }
+  /* Must run inside a tap: Google opens a small pop-up (it closes by itself if you already agreed before). */
+  function driveSignIn() {
+    return new Promise(function (res, rej) {
+      if (!(window.google && google.accounts && google.accounts.oauth2)) { rej({ code: "gis" }); return; }
+      if (!drive.client) {
+        drive.client = google.accounts.oauth2.initTokenClient({
+          client_id: CFG.googleClientId, scope: DRIVE_SCOPE,
+          callback: function (r) {
+            var w = drive.authWait; drive.authWait = null;
+            if (!w) return;
+            if (r && r.access_token) {
+              try { localStorage.setItem("vct:gtoken", JSON.stringify({ token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 })); } catch (e) {}
+              w.res(r.access_token);
+            } else w.rej({ code: "denied" });
+          },
+          error_callback: function (e) { var w = drive.authWait; drive.authWait = null; if (w) w.rej({ code: e && e.type === "popup_failed_to_open" ? "popup" : "denied" }); }
+        });
+      }
+      drive.authWait = { res: res, rej: rej };
+      var hint = getMeta("driveEmail");
+      drive.client.requestAccessToken(Object.assign({ prompt: getMeta("drive") === "1" ? "" : "consent" }, hint ? { login_hint: hint } : {}));
+    });
+  }
+  async function gapi(method, url, body, type) {
+    var tok = driveToken();
+    if (!tok) throw { code: "auth" };
+    var h = { Authorization: "Bearer " + tok };
+    if (type) h["Content-Type"] = type;
+    var r;
+    try { r = await fetch(url, { method: method, headers: h, body: body }); } catch (e) { throw { code: "offline" }; }
+    if (r.status === 401) { try { localStorage.removeItem("vct:gtoken"); } catch (e) {} throw { code: "auth" }; }
+    if (r.status === 404) throw { code: "missing" };
+    if (!r.ok) throw { code: "http", status: r.status };
+    return r;
+  }
+  var GAPI = "https://www.googleapis.com/drive/v3/files", GUP = "https://www.googleapis.com/upload/drive/v3/files";
+  async function driveFind() {
+    var q = encodeURIComponent("name='" + DRIVE_FILE + "' and trashed=false");
+    var r = await gapi("GET", GAPI + "?spaces=appDataFolder&pageSize=10&orderBy=modifiedTime%20desc&fields=files(id%2CmodifiedTime)&q=" + q);
+    var j = await r.json();
+    return (j.files && j.files[0] && j.files[0].id) || "";
+  }
+  function driveBody() {
+    var s = state.col.syncState();
+    return JSON.stringify({ app: "vi-chi-tieu", format: 2, exportedAt: new Date().toISOString(), docs: s.docs, meta: s.meta });
+  }
+  async function driveUpload(id) {
+    if (id) { await gapi("PATCH", GUP + "/" + id + "?uploadType=media", driveBody(), "application/json"); return id; }
+    var b = "vct" + Math.random().toString(36).slice(2);
+    var body = "--" + b + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify({ name: DRIVE_FILE, parents: ["appDataFolder"] }) +
+      "\r\n--" + b + "\r\nContent-Type: application/json\r\n\r\n" + driveBody() + "\r\n--" + b + "--";
+    var r = await gapi("POST", GUP + "?uploadType=multipart&fields=id", body, "multipart/related; boundary=" + b);
+    return (await r.json()).id;
+  }
+  async function driveWho() {
+    try {
+      var r = await gapi("GET", "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress%2CdisplayName)");
+      var u = (await r.json()).user || {};
+      if (u.emailAddress) setMeta("driveEmail", u.emailAddress);
+    } catch (e) {}
+  }
+  async function driveSync() {
+    clearTimeout(drive.timer); drive.timer = null;
+    if (!driveOn() || !state.col) return;
+    if (state.demo) { drive.err = "demo"; renderSync(); return; }
+    if (drive.busy) { drive.again = true; return; }
+    if (!driveToken()) { drive.err = "auth"; renderSync(); return; }
+    drive.busy = true; drive.err = ""; renderSync();
+    try {
+      var id = getMeta("driveFile"), remote = null;
+      if (id) {
+        try { remote = await (await gapi("GET", GAPI + "/" + id + "?alt=media")).json(); }
+        catch (e) { if (e.code !== "missing") throw e; id = ""; setMeta("driveFile", ""); }
+      }
+      if (!id) {
+        id = await driveFind();
+        if (id) remote = await (await gapi("GET", GAPI + "/" + id + "?alt=media")).json();
+      }
+      if (remote && remote.app !== "vi-chi-tieu") remote = null;
+      var res = await state.col.merge(remote || {});
+      if (!id || res.push) id = await driveUpload(id);
+      setMeta("driveFile", id);
+      setMeta("lastSync", new Date().toISOString());
+      if (!getMeta("driveEmail")) await driveWho();
+      if (res.pulled) setStatus("Đã lấy dữ liệu mới từ Google Drive.");
+    } catch (e) {
+      drive.err = (e && e.code) || "http";
+      if (drive.err === "missing") { setMeta("driveFile", ""); drive.err = ""; drive.again = true; }
+    }
+    drive.busy = false;
+    renderSync(); renderNotices();
+    if (drive.again) { drive.again = false; setTimeout(driveSync, 300); }
+  }
+  function driveSoon() {
+    if (!driveOn()) return;
+    clearTimeout(drive.timer);
+    drive.timer = setTimeout(driveSync, 2500);
+    renderSync();
+  }
+  function fmtAgo(iso) {
+    var t = Date.parse(iso); if (!t) return "";
+    var s = Math.round((Date.now() - t) / 1000);
+    if (s < 60) return "vừa xong";
+    if (s < 3600) return Math.floor(s / 60) + " phút trước";
+    if (s < 86400) return Math.floor(s / 3600) + " giờ trước";
+    return new Date(t).toLocaleString("vi-VN");
+  }
+  function renderSync() {
+    var ready = driveReady();
+    $("driveBtn").hidden = !ready;
+    var line = $("syncLine"), act = $("syncAct");
+    if (!driveOn()) { line.hidden = true; $("privacyLine").textContent = "Dữ liệu chỉ nằm trong trình duyệt của máy này, không gửi đi đâu. Nên bấm Sao lưu thường xuyên" + (ready ? ", hoặc bật lưu vào Google Drive của bạn." : "."); return; }
+    $("privacyLine").textContent = "Dữ liệu nằm trên máy này và trong Google Drive của bạn. Không qua máy chủ nào khác.";
+    line.hidden = false; act.hidden = true; line.classList.remove("warn");
+    var txt, last = getMeta("lastSync");
+    if (drive.busy) txt = "Đang đồng bộ với Google Drive…";
+    else if (drive.err === "demo") txt = "Đang xem dữ liệu mẫu nên tạm dừng đồng bộ.";
+    else if (drive.err === "auth") { txt = "Phiên Google đã hết, các thay đổi mới chưa lên Drive."; act.hidden = false; act.textContent = "Đồng bộ"; line.classList.add("warn"); }
+    else if (drive.err === "offline") { txt = "Mất mạng, sẽ đồng bộ khi có mạng lại."; act.hidden = false; act.textContent = "Thử lại"; }
+    else if (drive.err) { txt = "Chưa đồng bộ được với Drive" + (drive.err === "http" ? "" : " (" + drive.err + ")") + "."; act.hidden = false; act.textContent = "Thử lại"; line.classList.add("warn"); }
+    else if (drive.timer && !drive.busy && driveToken()) txt = "Đã lưu trên máy, sắp lên Drive…";
+    else txt = "Đã đồng bộ Google Drive" + (last ? ", " + fmtAgo(last) : "") + ".";
+    $("syncText").textContent = txt;
+  }
+  function openDrive() {
+    if (!driveReady()) return;
+    var on = driveOn();
+    $("driveOff").hidden = on; $("driveOn").hidden = !on;
+    $("driveOut").hidden = !on; $("driveDel").hidden = !on;
+    $("driveDel").textContent = "Xoá bản trên Drive"; drive.delConfirm = false;
+    $("driveGo").textContent = on ? "Đồng bộ ngay" : "Đăng nhập Google";
+    $("driveGo").disabled = true;
+    var em = getMeta("driveEmail"), last = getMeta("lastSync");
+    $("driveWho").textContent = "Đã kết nối" + (em ? ": " + em : " Google Drive") + ".";
+    $("driveLast").textContent = last ? "Đồng bộ lần cuối: " + fmtAgo(last) + "." : "Chưa đồng bộ lần nào.";
+    openDlg("driveDlg");
+    // Load Google's sign-in script now, so the tap on the button can open the sign-in pop-up straight away.
+    loadGis().then(function () { $("driveGo").disabled = false; }, function () { $("driveGo").disabled = false; $("driveLast").textContent = "Không tải được trang đăng nhập Google. Kiểm tra mạng rồi thử lại."; });
+  }
+  function driveGo(fromLine) {
+    if (state.demo) { setStatus("Bạn đang xem dữ liệu mẫu. Xoá dữ liệu mẫu trước rồi hãy bật lưu vào Google Drive.", true); closeDlg("driveDlg"); return; }
+    var start = function () {
+      var p = driveToken() ? Promise.resolve() : driveSignIn();
+      p.then(function () {
+        var first = getMeta("drive") !== "1";
+        setMeta("drive", "1"); drive.err = "";
+        closeDlg("driveDlg");
+        if (first) setStatus("Đã kết nối Google Drive. Từ giờ ví tự lưu vào Drive của bạn.");
+        driveWho().then(driveSync);
+      }, function (e) {
+        var c = e && e.code;
+        setStatus(c === "popup" ? "Trình duyệt chặn cửa sổ đăng nhập Google. Cho phép pop-up cho trang này rồi bấm lại." : c === "gis" ? "Chưa tải xong trang đăng nhập Google, bấm lại sau vài giây." : "Chưa đăng nhập Google.", true);
+        closeDlg("driveDlg");
+      });
+    };
+    if (window.google && google.accounts && google.accounts.oauth2) start();
+    else if (fromLine) { setStatus("Đang mở đăng nhập Google, bấm Đồng bộ lần nữa nếu không thấy cửa sổ hiện ra."); loadGis().then(function () { $("syncAct").hidden = false; }); }
+    else start();
+  }
+  function driveOut() {
+    var tok = driveToken();
+    try { if (tok && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(tok, function () {}); } catch (e) {}
+    ["drive", "driveEmail", "driveFile", "lastSync", "gtoken"].forEach(function (k) { setMeta(k, ""); });
+    clearTimeout(drive.timer); drive.timer = null; drive.err = ""; drive.client = null;
+    closeDlg("driveDlg");
+    setStatus("Đã ngắt kết nối Google Drive. Dữ liệu vẫn còn trên máy này và trong Drive.");
+    renderSync(); renderNotices();
+  }
+  async function driveDelete() {
+    if (!drive.delConfirm) { drive.delConfirm = true; $("driveDel").textContent = "Bấm lần nữa để xoá trên Drive"; return; }
+    try {
+      if (!driveToken()) await driveSignIn();
+      var id = getMeta("driveFile") || await driveFind();
+      if (id) { try { await gapi("DELETE", GAPI + "/" + id); } catch (e) { if (e.code !== "missing") throw e; } }
+      driveOut();
+      setStatus("Đã xoá bản trong Google Drive và ngắt kết nối. Dữ liệu trên máy này vẫn còn.");
+    } catch (e) { closeDlg("driveDlg"); setStatus("Chưa xoá được bản trên Drive. Thử lại sau.", true); }
+  }
+  function driveInit() {
+    renderSync();
+    if (!state.col || !driveReady()) return;
+    state.col.onChange(driveSoon);
+    if (!driveOn()) return;
+    loadGis().catch(function () {});
+    if (driveToken()) driveSync(); else { drive.err = "auth"; renderSync(); }
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible" && driveOn() && driveToken() && Date.now() - (Date.parse(getMeta("lastSync")) || 0) > 60000) driveSync();
+    });
+    window.addEventListener("online", function () { if (driveOn()) driveSync(); });
+  }
+  setTimeout(driveInit, 0);
+
+  /* ---------- read a photo on this device (OCR), then forget it ----------
+     Tesseract.js runs in the browser; the photo is never uploaded or saved. The program
+     files are served next to this page (vendor/tesseract) and cached after the first use. */
+  var TESS = "vendor/tesseract/";
+  function loadTess() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    return new Promise(function (res, rej) {
+      var sc = document.createElement("script");
+      sc.src = TESS + "tesseract.min.js";
+      sc.onload = function () { window.Tesseract ? res(window.Tesseract) : rej(new Error("tess")); };
+      sc.onerror = function () { sc.remove(); rej(new Error("tess")); };
+      document.head.append(sc);
+    });
+  }
+  /* Small or low-resolution photos read badly (0 taken for 9): scale them up and turn them grey first. */
+  async function ocrPrep(f) {
+    if (!window.createImageBitmap) return f;
+    var bmp;
+    try { bmp = await createImageBitmap(f); } catch (e) { return f; }
+    var k = Math.min(3, Math.max(1, 1600 / bmp.width));
+    var c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    var g = c.getContext("2d");
+    g.filter = "grayscale(1) contrast(1.3)";
+    g.imageSmoothingQuality = "high";
+    g.drawImage(bmp, 0, 0, c.width, c.height);
+    if (bmp.close) bmp.close();
+    return c;
+  }
+  async function readImage(f) {
+    if (!/^https?:$/.test(location.protocol)) { setStatus("Đọc ảnh chỉ chạy khi mở qua link (https), không chạy khi mở file index.html trực tiếp.", true); return; }
+    $("ocrBtn").disabled = true;
+    setStatus("Đang đọc ảnh ngay trên máy này… Lần đầu cần tải bộ đọc chữ khoảng 5 MB.");
+    var worker = null, text = "";
+    try {
+      var T = await loadTess(), base = new URL(TESS, location.href).href;
+      worker = await T.createWorker("vie", 1, {
+        workerPath: base + "worker.min.js", corePath: base + "core", langPath: base + "lang",
+        logger: function (m) { if (m && m.status === "recognizing text") setStatus("Đang đọc chữ trong ảnh… " + Math.round((m.progress || 0) * 100) + "%"); }
+      });
+      var r = await worker.recognize(await ocrPrep(f));
+      text = (r && r.data && r.data.text) || "";
+    } catch (e) {
+      console.error(e);
+      setStatus("Không đọc được ảnh. Kiểm tra mạng (lần đầu cần tải bộ đọc chữ) rồi thử lại, hoặc nhập tay.", true);
+    } finally {
+      // Forget the photo: stop the reader (frees its memory) and drop every reference to the file.
+      if (worker) { try { await worker.terminate(); } catch (e) {} }
+      f = null; $("imgInput").value = ""; $("ocrBtn").disabled = false;
+    }
+    if (!text.trim()) { if (worker) setStatus("Không thấy chữ nào trong ảnh. Thử ảnh rõ hơn hoặc nhập tay.", true); return; }
+    var t = parseReceipt(text);
+    openDialog(t, true);
+    $("ocrText").textContent = text.trim();
+    $("ocrBox").hidden = false;
+    setStatus(t.amount ? "Đã đọc xong. Xem lại các ô rồi bấm Lưu. Ảnh không được lưu lại." : "Đã đọc nhưng chưa thấy số tiền, bạn điền giúp nhé. Ảnh không được lưu lại.", !t.amount);
+  }
+  /* Guess one transaction from the text of a transfer screenshot or a shop receipt. Always shown in the form for review. */
+  function parseReceipt(text) {
+    var lines = text.split(/\r?\n/).map(function (l) { return l.replace(/\s+/g, " ").trim(); }).filter(Boolean);
+    var P = lines.map(plain);
+    var MONEY = /([+\-–]?)\s*(\d{1,3}(?:[.,\s]\d{3})+|\d{4,12})(?:[.,]\d{1,2})?\s*(vnd|vnđ|đ|d|₫|dong)?\b/gi;
+    var best = null;
+    lines.forEach(function (l, i) {
+      var p = P[i], key = /so tien|tong (cong|tien|thanh toan)|thanh tien|tong\b|amount|total|can thanh toan|da thanh toan|so tien chuyen|giao dich/.test(p) || (i > 0 && /so tien|tong cong|tong tien|thanh tien|total|amount/.test(P[i - 1]) && !/\d{4}/.test(P[i - 1]));
+      if (/so tai khoan|stk|tai khoan|so the|ma giao dich|ma gd|so tham chieu|hotline|dien thoai|sdt|mst|ma so thue|so hd|so hoa don|\bref\b|trace|khach dua|tien khach|tien thoi|tien thua|tra lai|so du|tien mat nhan/.test(p) && !/so tien/.test(p)) return;
+      var m; MONEY.lastIndex = 0;
+      while ((m = MONEY.exec(l))) {
+        var raw = m[2], digits = raw.replace(/\D/g, ""), v = Number(digits);
+        if (!v || v < 1000 || v > 5e10) continue;
+        var grouped = /[.,\s]/.test(raw), cur = !!m[3] || /vnd|₫|đ\b/i.test(l);
+        if (!grouped && !cur && !key) continue; // bare long numbers are usually account or phone numbers
+        if (/^(19|20)\d{2}$/.test(digits)) continue;
+        var score = (key ? 4 : 0) + (cur ? 2 : 0) + (grouped ? 1 : 0);
+        if (!best || score > best.score || (score === best.score && v > best.v)) best = { v: v, score: score, sign: m[1], i: i };
+      }
+    });
+    var all = P.join(" \n ");
+    var dir = "out";
+    if (best && best.sign === "+") dir = "in";
+    else if (/nhan tien|tien vao|ghi co|ban da nhan|da nhan|credit|\+\s?\d/.test(all) && !/chuyen tien thanh cong|chuyen khoan thanh cong|thanh toan thanh cong|giao dich thanh cong/.test(all)) dir = "in";
+    // Date and time: dd/mm/yyyy or dd-mm-yyyy, with HH:mm before or after.
+    var when = nowLocal(), dm = all.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4}|\d{2})\b/), tm = all.match(/\b([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?\b/);
+    if (dm) {
+      var dd = +dm[1], mo = +dm[2], yy = +dm[3]; if (yy < 100) yy += 2000;
+      if (mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31 && yy > 2000 && yy < 2100) when = yy + "-" + pad(mo) + "-" + pad(dd) + "T" + (tm ? pad(+tm[1]) + ":" + tm[2] : "12:00");
+    }
+    var after = function (re) {
+      for (var i = 0; i < P.length; i++) {
+        var m = P[i].match(re);
+        if (!m) continue;
+        // plain() keeps the words in place, so cut the original line after the same number of words.
+        var nw = P[i].slice(0, m.index + m[0].length).trim().split(" ").length;
+        var rest = lines[i].split(" ").slice(nw).join(" ").replace(/^[\s:.\-–]+/, "").trim();
+        if (rest.replace(/[^\p{L}]/gu, "").length >= 2) return rest;
+        if (lines[i + 1] && !/\d{6,}/.test(lines[i + 1].replace(/\s/g, ""))) return lines[i + 1];
+      }
+      return "";
+    };
+    var merchant = after(/(ten nguoi nhan|nguoi nhan|nguoi thu huong|ten tai khoan nhan|tai khoan nhan|chuyen den|chuyen toi|den tai khoan|toi|den|nguoi chuyen|tu tai khoan|nha cung cap|merchant|beneficiary)\b\s*:?/);
+    if (!merchant) merchant = (lines.find(function (l) { return l.replace(/[^\p{L}]/gu, "").length >= 4 && !/\d{3}/.test(l) && !/thanh cong|bien lai|hoa don|receipt|chi tiet/i.test(plain(l)); }) || "");
+    var note = after(/(noi dung chuyen khoan|noi dung|loi nhan|dien giai|ghi chu|content|message)\b\s*:?/);
+    var ref = "";
+    var rm = all.match(/(ma giao dich|ma gd|so tham chieu|so giao dich|ma tham chieu|ref|trace)\s*:?\s*([a-z0-9]{6,})/i) || all.match(/\b(ft\d{8,})\b/i);
+    if (rm) ref = (rm[2] || rm[1]).toUpperCase();
+    // The bank named next to the receiver is theirs, not yours: leave those lines out when guessing your source.
+    var src = "", bank = guessSource(P.filter(function (l) { return !/nhan|thu huong|den|toi/.test(l); }).join(" "));
+    if (bank) { var acc = state.accs.find(function (a) { return plain(a.name + " " + a.bank).indexOf(plain(bank)) >= 0; }); src = acc ? acc.name : bank; }
+    return {
+      amount: best ? best.v : 0, dir: dir, when: when, merchant: clip(merchant, 120), note: clip(note, 160), ref: clip(ref, 60),
+      category: guessCat(merchant + " " + note, dir), source: src || "Tiền mặt"
+    };
   }
 
   /* ---------- demo data (made up, for trying the app) ---------- */
@@ -2273,10 +2646,12 @@ input::-webkit-date-and-time-value { text-align: left; }
   }
 
   /* ---------- dialog ---------- */
-  function openDialog(t) {
-    state.editing = t || null;
+  function openDialog(t, fresh) {
+    state.editing = t && !fresh ? t : null;
+    state.prefill = t && fresh ? t : null;
     state.confirmDelete = false;
-    $("dlgTitle").textContent = t ? "Sửa giao dịch" : "Thêm giao dịch";
+    $("ocrBox").hidden = true; $("ocrBox").open = false; $("ocrText").textContent = "";
+    $("dlgTitle").textContent = t && !fresh ? "Sửa giao dịch" : "Thêm giao dịch";
     $("fAmount").value = t ? vnd.format(t.amount) : "";
     $("fDir").value = t ? t.dir : "out";
     $("fMerchant").value = t ? t.merchant : "";
@@ -2284,7 +2659,7 @@ input::-webkit-date-and-time-value { text-align: left; }
     $("fCat").value = t ? (CAT[t.category] ? t.category : "khac") : "an-uong";
     syncSrc("fSource", t ? t.source : "Tiền mặt");
     $("fNote").value = t ? t.note : "";
-    $("dlgDelete").hidden = !t;
+    $("dlgDelete").hidden = !state.editing;
     $("dlgDelete").textContent = "Xoá";
     var d = $("dlg");
     if (d.showModal) d.showModal(); else d.setAttribute("open", "");
@@ -2296,7 +2671,7 @@ input::-webkit-date-and-time-value { text-align: left; }
     if (!amount) { $("fAmount").focus(); return; }
     var when = $("fWhen").value;
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(when)) { $("fWhen").focus(); return; }
-    var prev = state.editing || {};
+    var prev = state.editing || state.prefill || {};
     var t = {
       id: prev.id, createdAt: prev.createdAt, ref: prev.ref || "",
       amount: amount, dir: $("fDir").value === "in" ? "in" : "out", when: when.slice(0, 16),
@@ -2358,6 +2733,14 @@ input::-webkit-date-and-time-value { text-align: left; }
   $("restoreBtn").addEventListener("click", function () { $("restoreInput").click(); });
   $("restoreInput").addEventListener("change", function (e) { var f = Array.from(e.target.files || []); e.target.value = ""; handleFiles(f); });
   $("backupBtn").addEventListener("click", doBackup);
+  $("ocrBtn").addEventListener("click", function () { if (state.col) $("imgInput").click(); });
+  $("imgInput").addEventListener("change", function (e) { var f = (e.target.files || [])[0]; if (f) readImage(f); });
+  $("driveBtn").addEventListener("click", openDrive);
+  $("driveClose").addEventListener("click", function () { closeDlg("driveDlg"); });
+  $("driveGo").addEventListener("click", function () { if (driveOn() && driveToken()) { closeDlg("driveDlg"); driveSync(); } else driveGo(false); });
+  $("driveOut").addEventListener("click", driveOut);
+  $("driveDel").addEventListener("click", driveDelete);
+  $("syncAct").addEventListener("click", function () { if (driveToken()) driveSync(); else driveGo(true); });
   $("demoBtn").addEventListener("click", loadDemo);
   $("wipeBtn").addEventListener("click", wipeAll);
   $("impCancel").addEventListener("click", function () { state.imp = null; $("impDlg").close(); });
@@ -2412,15 +2795,45 @@ input::-webkit-date-and-time-value { text-align: left; }
   render();
   route();
 
-  /* ---------- local storage (this browser only, no server) ---------- */
+  /* ---------- local storage (this browser only, no server) ----------
+     Every change also records a timestamp per item (and a "deleted" marker), so two copies
+     of the wallet (this browser and the user's own Google Drive) can be merged item by item. */
+  var TOMB_DAYS = 180;
+  function mergeSync(L, R) {
+    var out = { docs: {}, meta: {} }, now = Date.now(), seen = {};
+    [L.meta, L.docs, R.meta, R.docs].forEach(function (o) { Object.keys(o || {}).forEach(function (id) { seen[id] = 1; }); });
+    Object.keys(seen).forEach(function (id) {
+      var lm = (L.meta || {})[id] || (L.docs[id] ? { t: 0 } : null);
+      var rm = (R.meta || {})[id] || (R.docs[id] ? { t: 0 } : null);
+      var fromR = !lm || (rm && (rm.t || 0) > (lm.t || 0));
+      var m = fromR ? rm : lm, body = (fromR ? R.docs : L.docs)[id];
+      if (m.d) { if (now - (m.t || 0) < TOMB_DAYS * 86400000) out.meta[id] = { t: m.t, d: 1 }; }
+      else if (body && typeof body === "object") { out.docs[id] = body; out.meta[id] = { t: m.t || 0 }; }
+    });
+    return out;
+  }
+  function sameSync(a, b) {
+    var ka = Object.keys(a.meta), kb = Object.keys(b.meta || {});
+    if (ka.length !== kb.length) return false;
+    for (var i = 0; i < ka.length; i++) {
+      var id = ka[i], x = a.meta[id], y = (b.meta || {})[id];
+      if (!y || (x.t || 0) !== (y.t || 0) || !!x.d !== !!y.d) return false;
+      if (!x.d && JSON.stringify(a.docs[id]) !== JSON.stringify((b.docs || {})[id])) return false;
+    }
+    return true;
+  }
   function makeStore() {
-    var KEY = "vct:docs:v1", docs = {}, listeners = [], pending = false, persistent = true;
+    var KEY = "vct:docs:v1", MKEY = "vct:sync:v1", docs = {}, meta = {}, listeners = [], changed = [], pending = false, persistent = true;
     try { localStorage.setItem("vct:probe", "1"); localStorage.removeItem("vct:probe"); } catch (e) { persistent = false; }
     var load = function () {
       if (!persistent) return;
       try { var v = JSON.parse(localStorage.getItem(KEY) || "{}"); docs = v && typeof v === "object" ? v : {}; } catch (e) { docs = {}; }
+      try { var m = JSON.parse(localStorage.getItem(MKEY) || "{}"); meta = m && typeof m === "object" ? m : {}; } catch (e) { meta = {}; }
+      // Items saved before sync existed get a timestamp from their own fields.
+      Object.keys(docs).forEach(function (id) { if (!meta[id] || meta[id].d) { var b = docs[id] || {}; meta[id] = { t: Date.parse(b.updatedAt || b.createdAt) || 1 }; } });
     };
     var copy = function (b) { return JSON.parse(JSON.stringify(b)); };
+    var stamp = function (id, del) { var t = Date.now(); if (meta[id] && meta[id].t >= t) t = meta[id].t + 1; meta[id] = del ? { t: t, d: 1 } : { t: t }; };
     var snap = function (l) {
       var ids = Object.keys(docs).filter(function (id) { return l.f(docs[id]); });
       if (l.s) ids.sort(function (a, b) { return l.s(docs[a], docs[b]); });
@@ -2443,25 +2856,29 @@ input::-webkit-date-and-time-value { text-align: left; }
         }
       };
     };
-    var write = function (fn) {
-      try {
-        fn();
-        if (persistent) localStorage.setItem(KEY, JSON.stringify(docs));
-      } catch (e) {
+    var persist = function () {
+      if (!persistent) return;
+      localStorage.setItem(KEY, JSON.stringify(docs));
+      localStorage.setItem(MKEY, JSON.stringify(meta));
+    };
+    var write = function (fn, quiet) {
+      try { fn(); persist(); }
+      catch (e) {
         load(); emit();
         return Promise.reject({ code: e && (e.name === "QuotaExceededError" || e.code === 22) ? "quota_exceeded" : "write_failed" });
       }
       emit();
+      if (!quiet) changed.forEach(function (cb) { try { cb(); } catch (e) { console.error(e); } });
       return Promise.resolve();
     };
     load();
-    window.addEventListener("storage", function (e) { if (e.key === KEY) { load(); emit(); } });
+    window.addEventListener("storage", function (e) { if (e.key === KEY || e.key === MKEY) { load(); emit(); } });
     return {
       persistent: persistent,
       doc: function (id) {
         return {
-          set: function (body) { return write(function () { docs[id] = copy(body); }); },
-          delete: function () { return write(function () { delete docs[id]; }); }
+          set: function (body) { return write(function () { docs[id] = copy(body); stamp(id); }); },
+          delete: function () { return write(function () { delete docs[id]; stamp(id, true); }); }
         };
       },
       orderBy: function (field, dir) {
@@ -2469,10 +2886,29 @@ input::-webkit-date-and-time-value { text-align: left; }
         return query(function (b) { return b && b[field] != null; }, function (a, b) { return a[field] < b[field] ? -d : a[field] > b[field] ? d : 0; });
       },
       where: function (field, op, val) { return query(function (b) { return b && b[field] === val; }); },
-      setMany: function (map) { return write(function () { Object.keys(map).forEach(function (k) { docs[k] = copy(map[k]); }); }); },
-      replaceAll: function (map) { return write(function () { docs = copy(map || {}); }); },
+      setMany: function (map) { return write(function () { Object.keys(map).forEach(function (k) { docs[k] = copy(map[k]); stamp(k); }); }); },
+      // forget: drop the change history too (used for demo data, which is never synced).
+      replaceAll: function (map, forget) {
+        return write(function () {
+          var next = copy(map || {});
+          if (forget) meta = {};
+          else Object.keys(docs).forEach(function (id) { if (!next[id]) stamp(id, true); });
+          docs = next;
+          Object.keys(docs).forEach(function (id) { stamp(id); });
+        }, !!forget);
+      },
       all: function () { return copy(docs); },
-      count: function () { return Object.keys(docs).length; }
+      count: function () { return Object.keys(docs).length; },
+      onChange: function (cb) { changed.push(cb); },
+      syncState: function () { return { docs: copy(docs), meta: copy(meta) }; },
+      // Merge a copy from elsewhere. Returns whether that copy is missing anything we have.
+      merge: function (remote) {
+        var R = { docs: (remote && remote.docs) || {}, meta: (remote && remote.meta) || {} };
+        var out = mergeSync({ docs: docs, meta: meta }, R);
+        var localSame = sameSync(out, { docs: docs, meta: meta }), remoteSame = sameSync(out, R);
+        var done = localSame ? Promise.resolve() : write(function () { docs = out.docs; meta = out.meta; }, true);
+        return done.then(function () { return { pulled: !localSame, push: !remoteSame, state: out }; });
+      }
     };
   }
 
